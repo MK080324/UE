@@ -12,6 +12,12 @@ pub enum AppError {
     #[error("Tauri error: {0}")]
     Tauri(#[from] tauri::Error),
 
+    #[error("Encoding error: {0}")]
+    Encoding(String),
+
+    #[error("Document not found: {0}")]
+    DocumentNotFound(String),
+
     #[error("{0}")]
     Other(String),
 }
