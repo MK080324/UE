@@ -27,6 +27,9 @@ pub fn run() {
             commands::file::save_file,
             commands::file::list_directory,
             commands::edit::apply_edits,
+            commands::viewport::get_viewport,
+            commands::viewport::get_line_count,
+            commands::viewport::goto_line,
             commands::perf::get_perf_metrics,
         ])
         .run(tauri::generate_context!())

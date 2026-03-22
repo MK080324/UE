@@ -14,7 +14,10 @@ export interface EditBridge {
 
 const DEBOUNCE_MS = 50;
 
-export function createEditBridge(path: string): EditBridge {
+export function createEditBridge(
+  path: string,
+  getViewportStart?: () => number,
+): EditBridge {
   let pending: Edit[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -23,7 +26,11 @@ export function createEditBridge(path: string): EditBridge {
     const edits = pending;
     pending = [];
     try {
-      await invoke("apply_edits", { path, edits });
+      const params: Record<string, unknown> = { path, edits };
+      if (getViewportStart) {
+        params.viewport_start = getViewportStart();
+      }
+      await invoke("apply_edits", params);
     } catch (e) {
       console.error("[EditBridge] apply_edits failed:", e);
     }

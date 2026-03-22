@@ -88,3 +88,26 @@ export function createEditorState(
     extensions: [...createEditorExtensions(language), ...extraExtensions],
   });
 }
+
+export function createLargeFileExtensions(): Extension[] {
+  return [
+    highlightActiveLineGutter(),
+    highlightActiveLine(),
+    drawSelection(),
+    dropCursor(),
+    rectangularSelection(),
+    crosshairCursor(),
+    indentOnInput(),
+    bracketMatching(),
+    closeBrackets(),
+    highlightSelectionMatches(),
+    syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+    oneDark,
+    keymap.of([
+      ...closeBracketsKeymap,
+      ...defaultKeymap,
+      ...searchKeymap,
+      indentWithTab,
+    ]),
+  ];
+}

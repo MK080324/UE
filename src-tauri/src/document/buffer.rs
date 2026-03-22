@@ -81,6 +81,41 @@ impl DocumentBuffer {
         Ok(())
     }
 
+    /// Get text content for a range of lines [start_line, end_line).
+    /// Lines are 0-based. end_line is clamped to total line count.
+    pub fn get_lines_text(&self, start_line: usize, end_line: usize) -> AppResult<String> {
+        let total = self.rope.len_lines();
+        if start_line >= total {
+            return Err(AppError::Other(format!(
+                "start_line {} out of bounds (document has {} lines)",
+                start_line, total
+            )));
+        }
+        let clamped_end = end_line.min(total);
+
+        let start_char = self.rope.line_to_char(start_line);
+        let end_char = if clamped_end >= total {
+            self.rope.len_chars()
+        } else {
+            self.rope.line_to_char(clamped_end)
+        };
+
+        Ok(self.rope.slice(start_char..end_char).to_string())
+    }
+
+    /// Get the char index at the start of a given line (0-based).
+    /// Accepts line values in 0..=len_lines() (len_lines() returns len_chars()).
+    pub fn line_to_char_idx(&self, line: usize) -> AppResult<usize> {
+        let total = self.rope.len_lines();
+        if line > total {
+            return Err(AppError::Other(format!(
+                "Line {} out of bounds (document has {} lines)",
+                line, total
+            )));
+        }
+        Ok(self.rope.line_to_char(line))
+    }
+
     /// Replace the entire buffer content.
     pub fn set_content(&mut self, text: &str) {
         self.rope = Rope::from_str(text);
@@ -231,5 +266,65 @@ mod tests {
         }])
         .unwrap();
         assert_eq!(buf.to_string_content(), "你好朋友");
+    }
+
+    #[test]
+    fn get_lines_text_basic() {
+        let buf = DocumentBuffer::from_str("line0\nline1\nline2\nline3\n");
+        // [0, 2) = line0 and line1
+        let text = buf.get_lines_text(0, 2).unwrap();
+        assert_eq!(text, "line0\nline1\n");
+    }
+
+    #[test]
+    fn get_lines_text_full_range() {
+        let buf = DocumentBuffer::from_str("a\nb\nc");
+        // Ropey: 3 lines (no trailing newline)
+        let text = buf.get_lines_text(0, 3).unwrap();
+        assert_eq!(text, "a\nb\nc");
+    }
+
+    #[test]
+    fn get_lines_text_clamped_end() {
+        let buf = DocumentBuffer::from_str("a\nb\nc");
+        // end_line = 100 should clamp to total lines
+        let text = buf.get_lines_text(0, 100).unwrap();
+        assert_eq!(text, "a\nb\nc");
+    }
+
+    #[test]
+    fn get_lines_text_single_line() {
+        let buf = DocumentBuffer::from_str("line0\nline1\nline2\n");
+        let text = buf.get_lines_text(1, 2).unwrap();
+        assert_eq!(text, "line1\n");
+    }
+
+    #[test]
+    fn get_lines_text_out_of_bounds() {
+        let buf = DocumentBuffer::from_str("a\nb");
+        let result = buf.get_lines_text(10, 20);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn line_to_char_idx_basic() {
+        let buf = DocumentBuffer::from_str("abc\ndef\nghi");
+        assert_eq!(buf.line_to_char_idx(0).unwrap(), 0);
+        assert_eq!(buf.line_to_char_idx(1).unwrap(), 4); // after "abc\n"
+        assert_eq!(buf.line_to_char_idx(2).unwrap(), 8); // after "abc\ndef\n"
+    }
+
+    #[test]
+    fn line_to_char_idx_end_sentinel() {
+        let buf = DocumentBuffer::from_str("abc\ndef");
+        // line_count() = 2, line_to_char_idx(2) should return len_chars()
+        assert_eq!(buf.line_to_char_idx(2).unwrap(), 7);
+    }
+
+    #[test]
+    fn line_to_char_idx_out_of_bounds() {
+        let buf = DocumentBuffer::from_str("abc");
+        let result = buf.line_to_char_idx(5);
+        assert!(result.is_err());
     }
 }

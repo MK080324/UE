@@ -7,6 +7,11 @@ export interface OpenFile {
   language: string;
   encoding: string;
   modified: boolean;
+  mode: "standard" | "large";
+  fileSize?: number;
+  totalLines?: number;
+  viewportStart?: number;
+  viewportEnd?: number;
 }
 
 function createFilesStore() {

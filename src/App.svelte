@@ -77,6 +77,10 @@
           content={activeFile.content}
           language={activeFile.language}
           filePath={activeFile.path}
+          mode={activeFile.mode}
+          totalLines={activeFile.totalLines}
+          viewportStart={activeFile.viewportStart}
+          viewportEnd={activeFile.viewportEnd}
         />
       {/key}
     {:else}

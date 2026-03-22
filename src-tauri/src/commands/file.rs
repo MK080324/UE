@@ -7,6 +7,12 @@ use crate::document::{self, DocumentBuffer, LoadedDocument};
 use crate::error::AppResult;
 use crate::state::{AppState, DocumentState};
 
+/// Files >= 30 MB are opened in large-file mode.
+pub const LARGE_FILE_THRESHOLD: u64 = 30 * 1024 * 1024;
+
+/// Number of lines to send as the initial viewport for large files.
+pub const INITIAL_VIEWPORT_LINES: usize = 500;
+
 #[derive(Debug, Serialize)]
 pub struct OpenFileResponse {
     pub content: String,
@@ -15,6 +21,10 @@ pub struct OpenFileResponse {
     pub file_size: u64,
     pub line_count: usize,
     pub mode: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub viewport_start: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub viewport_end: Option<usize>,
 }
 
 #[derive(Debug, Serialize)]
@@ -36,6 +46,9 @@ pub struct ListDirResponse {
 }
 
 /// Open a file: load from disk, detect encoding, build Ropey buffer.
+///
+/// Files >= 30 MB are opened in large-file mode: the response contains only
+/// the first ~500 lines (the initial viewport) instead of the full content.
 #[tauri::command]
 pub fn open_file(path: String, state: State<'_, AppState>) -> AppResult<OpenFileResponse> {
     let file_path = PathBuf::from(&path);
@@ -49,6 +62,23 @@ pub fn open_file(path: String, state: State<'_, AppState>) -> AppResult<OpenFile
     let language = document::loader::detect_language(&file_path);
     let buffer = DocumentBuffer::from_str(&content);
     let line_count = buffer.line_count();
+
+    let is_large = file_size >= LARGE_FILE_THRESHOLD;
+
+    let (response_content, viewport_start, viewport_end) = if is_large {
+        let vp_end = INITIAL_VIEWPORT_LINES.min(line_count);
+        let vp_content = buffer.get_lines_text(0, vp_end)?;
+        tracing::info!(
+            "Large file mode: {} ({} bytes, {} lines), viewport [0, {})",
+            file_path.display(),
+            file_size,
+            line_count,
+            vp_end
+        );
+        (vp_content, Some(0usize), Some(vp_end))
+    } else {
+        (content, None, None)
+    };
 
     // Store in app state.
     let mut docs = state
@@ -66,12 +96,14 @@ pub fn open_file(path: String, state: State<'_, AppState>) -> AppResult<OpenFile
     );
 
     Ok(OpenFileResponse {
-        content,
+        content: response_content,
         language: language.to_string(),
         encoding: encoding.to_string(),
         file_size,
         line_count,
-        mode: "standard".to_string(),
+        mode: if is_large { "large" } else { "standard" }.to_string(),
+        viewport_start,
+        viewport_end,
     })
 }
 

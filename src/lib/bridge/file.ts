@@ -7,6 +7,8 @@ export interface OpenFileResult {
   file_size: number;
   line_count: number;
   mode: "standard" | "large";
+  viewport_start?: number;
+  viewport_end?: number;
 }
 
 export interface DirEntry {
