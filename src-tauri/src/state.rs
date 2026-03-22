@@ -26,6 +26,8 @@ pub struct DocumentState {
     pub mode: FileMode,
     /// Monotonically increasing version counter for syntax parsing.
     pub parse_version: u64,
+    /// Whether the document has unsaved changes since last swap write.
+    pub dirty: bool,
 }
 
 /// Application-wide state managing all open documents.
@@ -38,10 +40,16 @@ pub struct AppState {
     pub remote_connections: tokio::sync::Mutex<HashMap<String, SftpConnection>>,
     /// LRU cache for downloaded remote files.
     pub remote_cache: Mutex<RemoteCache>,
+    /// Directory for swap files.
+    pub swap_dir: PathBuf,
 }
 
 impl AppState {
     pub fn new() -> Self {
+        let base_dir = dirs::data_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("ultimate-editor");
+
         let cache_dir = dirs::cache_dir()
             .unwrap_or_else(std::env::temp_dir)
             .join("ultimate-editor")
@@ -52,6 +60,7 @@ impl AppState {
             active_searches: Mutex::new(HashMap::new()),
             remote_connections: tokio::sync::Mutex::new(HashMap::new()),
             remote_cache: Mutex::new(RemoteCache::new(cache_dir)),
+            swap_dir: base_dir.join("swap"),
         }
     }
 }

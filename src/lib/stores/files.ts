@@ -12,6 +12,9 @@ export interface OpenFile {
   totalLines?: number;
   viewportStart?: number;
   viewportEnd?: number;
+  isRemote?: boolean;
+  connectionId?: string;
+  remotePath?: string;
 }
 
 function createFilesStore() {

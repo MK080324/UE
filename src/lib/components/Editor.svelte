@@ -4,7 +4,7 @@
   import { EditorState } from "@codemirror/state";
   import { keymap } from "@codemirror/view";
   import { createEditorState, createLargeFileExtensions } from "../editor/setup";
-  import { createEditBridge, type Edit, undo as undoIPC, redo as redoIPC } from "../bridge/edit";
+  import { createEditBridge, type Edit, type FileChangedPayload, undo as undoIPC, redo as redoIPC } from "../bridge/edit";
   import { LargeFileAdapter } from "../editor/large-file";
   import {
     syntaxTokenExtension,
@@ -22,6 +22,8 @@
   import { filesStore } from "../stores/files";
   import SearchPanel from "./SearchPanel.svelte";
   import type { UnlistenFn } from "@tauri-apps/api/event";
+  import { listen } from "@tauri-apps/api/event";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
 
   interface Props {
     content: string;
@@ -71,6 +73,8 @@
 
   // Event listeners
   let syntaxUnlisten: UnlistenFn | undefined;
+  let fileChangedUnlisten: UnlistenFn | undefined;
+  let isExternalUpdate = false;
 
   const editBridge =
     initialMode === "large"
@@ -229,18 +233,19 @@
           const newContent = update.state.doc.toString();
           filesStore.updateContent(initialPath, newContent);
         }
-        filesStore.markModified(initialPath, true);
-
-        const edits: Edit[] = [];
-        update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-          edits.push({
-            from: fromA,
-            to: toA,
-            insert: inserted.toString(),
+        if (!isExternalUpdate) {
+          filesStore.markModified(initialPath, true);
+          const edits: Edit[] = [];
+          update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+            edits.push({
+              from: fromA,
+              to: toA,
+              insert: inserted.toString(),
+            });
           });
-        });
-        if (edits.length > 0) {
-          editBridge.pushEdits(edits);
+          if (edits.length > 0) {
+            editBridge.pushEdits(edits);
+          }
         }
       }
     };
@@ -341,11 +346,38 @@
       registerView(view);
       handleUpdate(view);
     }
+
+    // Listen for file changes from other windows
+    const windowLabel = getCurrentWindow().label;
+    listen<FileChangedPayload>("file-changed", (event) => {
+      const payload = event.payload;
+      if (payload.path !== initialPath) return;
+      if (payload.window_id === windowLabel) return;
+      if (!view) return;
+
+      if (initialMode === "large" && adapter) {
+        adapter.refreshViewport().then(() => {
+          if (view) handleUpdate(view);
+        });
+      } else {
+        isExternalUpdate = true;
+        const changes = payload.changes.map((c) => ({
+          from: c.from,
+          to: c.to,
+          insert: c.insert,
+        }));
+        view.dispatch({ changes });
+        isExternalUpdate = false;
+      }
+    }).then((fn) => {
+      fileChangedUnlisten = fn;
+    });
   });
 
   onDestroy(() => {
     if (scrollDebounceTimer) clearTimeout(scrollDebounceTimer);
     syntaxUnlisten?.();
+    fileChangedUnlisten?.();
     if (view) unregisterView(view);
     editBridge.destroy();
     adapter?.destroy();

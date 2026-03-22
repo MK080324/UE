@@ -5,7 +5,7 @@ use crate::document::history::{AffectedRange, EditGroup, EditHistory, HistoryEnt
 use crate::error::{AppError, AppResult};
 
 /// A single edit operation: replace the byte range [from, to) with `insert`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 pub struct EditOp {
     /// Start char index (0-based).
     pub from: usize,

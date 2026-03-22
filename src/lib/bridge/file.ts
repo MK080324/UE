@@ -34,3 +34,38 @@ export async function listDirectory(path: string): Promise<DirEntry[]> {
   const result = await invoke<ListDirectoryResult>("list_directory", { path });
   return result.entries;
 }
+
+export async function createWindow(
+  filePath?: string,
+): Promise<{ window_id: string }> {
+  return await invoke<{ window_id: string }>("create_window", {
+    file_path: filePath ?? null,
+  });
+}
+
+export interface SwapFileInfo {
+  original_path: string;
+  swap_path: string;
+  modified_time: string;
+}
+
+export async function getSwapFiles(): Promise<SwapFileInfo[]> {
+  const result = await invoke<{ files: SwapFileInfo[] }>("get_swap_files");
+  return result.files;
+}
+
+export async function recoverSwapFile(
+  swapPath: string,
+): Promise<OpenFileResult> {
+  return await invoke<OpenFileResult>("recover_swap_file", {
+    swap_path: swapPath,
+  });
+}
+
+export async function discardSwapFile(
+  swapPath: string,
+): Promise<{ success: boolean }> {
+  return await invoke<{ success: boolean }>("discard_swap_file", {
+    swap_path: swapPath,
+  });
+}

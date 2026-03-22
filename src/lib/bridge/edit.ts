@@ -75,3 +75,9 @@ export async function undo(path: string): Promise<UndoRedoResult> {
 export async function redo(path: string): Promise<UndoRedoResult> {
   return await invoke<UndoRedoResult>("redo", { path });
 }
+
+export interface FileChangedPayload {
+  path: string;
+  window_id: string;
+  changes: Edit[];
+}

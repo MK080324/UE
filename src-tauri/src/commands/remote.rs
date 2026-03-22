@@ -221,6 +221,7 @@ pub async fn remote_open_file(
                     FileMode::Standard
                 },
                 parse_version: 0,
+                dirty: false,
             },
         );
     }

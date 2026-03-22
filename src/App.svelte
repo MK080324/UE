@@ -4,27 +4,57 @@
   import TabBar from "./lib/components/TabBar.svelte";
   import Editor from "./lib/components/Editor.svelte";
   import StatusBar from "./lib/components/StatusBar.svelte";
+  import CommandPalette, {
+    type PaletteCommand,
+  } from "./lib/components/CommandPalette.svelte";
+  import RemoteConnectDialog from "./lib/components/RemoteConnectDialog.svelte";
+  import SwapRecoveryDialog from "./lib/components/SwapRecoveryDialog.svelte";
   import { filesStore, type OpenFile } from "./lib/stores/files";
   import { settingsStore, type Settings } from "./lib/stores/settings";
   import { startPerfProbe, stopPerfProbe } from "./lib/perf-probe";
   import { open } from "@tauri-apps/plugin-dialog";
   import { openFileAndAdd } from "./lib/actions/open-file";
   import {
+    createWindow,
+    getSwapFiles,
+    type SwapFileInfo,
+  } from "./lib/bridge/file";
+  import {
+    listenRemoteStatus,
+    remoteDisconnect,
+    type RemoteStatusPayload,
+  } from "./lib/bridge/remote";
+  import {
     initTheme,
     switchTheme as switchThemeEngine,
   } from "./lib/theme/engine";
   import { themeList } from "./lib/theme/themes/index";
+  import type { UnlistenFn } from "@tauri-apps/api/event";
 
   let activeFile = $state<OpenFile | null>(null);
   let rootPath = $state<string | null>(null);
   let sidebarWidth = $state(220);
   let sidebarVisible = $state(true);
 
-  // Theme picker state
+  // Overlay states
+  let showCommandPalette = $state(false);
   let showThemePicker = $state(false);
+  let showRemoteConnect = $state(false);
+  let showSwapRecovery = $state(false);
   let themePickerIndex = $state(0);
+
+  // Chord shortcut
   let waitingForChord = $state(false);
   let chordTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  // Remote state
+  let remoteConnectionId = $state<string | null>(null);
+  let remoteHost = $state<string | null>(null);
+  let remoteStatus = $state<string>("disconnected");
+  let remoteUnlisten: UnlistenFn | undefined;
+
+  // Swap files
+  let swapFiles = $state<SwapFileInfo[]>([]);
 
   let currentSettings: Settings | undefined;
   settingsStore.subscribe((s) => {
@@ -35,7 +65,80 @@
     activeFile = f;
   });
 
+  // --- Commands for Command Palette ---
+  const commands: PaletteCommand[] = [
+    {
+      id: "open-file",
+      label: "Open File",
+      shortcut: "Cmd+O",
+      action: () => openFileDialog(),
+    },
+    {
+      id: "save-file",
+      label: "Save File",
+      shortcut: "Cmd+S",
+      action: async () => {
+        const { handleSave } = await import("./lib/editor/keybindings");
+        handleSave();
+      },
+    },
+    {
+      id: "new-window",
+      label: "New Window",
+      shortcut: "Cmd+Shift+N",
+      action: () => handleNewWindow(),
+    },
+    {
+      id: "goto-line",
+      label: "Go to Line",
+      shortcut: "Ctrl+G",
+      action: () => {
+        // Handled by Editor component's keybinding
+      },
+    },
+    {
+      id: "switch-theme",
+      label: "Switch Theme",
+      shortcut: "Cmd+K Cmd+T",
+      action: () => {
+        showThemePicker = true;
+        themePickerIndex = 0;
+      },
+    },
+    {
+      id: "toggle-sidebar",
+      label: "Toggle Sidebar",
+      shortcut: "Cmd+B",
+      action: () => {
+        sidebarVisible = !sidebarVisible;
+      },
+    },
+    {
+      id: "connect-remote",
+      label: "Connect to Remote Server",
+      action: () => {
+        showRemoteConnect = true;
+      },
+    },
+    {
+      id: "disconnect-remote",
+      label: "Disconnect Remote",
+      action: () => handleRemoteDisconnect(),
+    },
+    {
+      id: "close-file",
+      label: "Close File",
+      shortcut: "Cmd+W",
+      action: () => {
+        if (activeFile) filesStore.closeFile(activeFile.path);
+      },
+    },
+  ];
+
   function handleGlobalKeydown(e: KeyboardEvent): void {
+    // Command palette keyboard navigation
+    if (showCommandPalette) return; // handled by CommandPalette component
+
     // Theme picker keyboard navigation
     if (showThemePicker) {
       if (e.key === "ArrowDown") {
@@ -62,6 +165,18 @@
       return;
     }
 
+    // Close any open dialog on Escape
+    if (e.key === "Escape") {
+      if (showRemoteConnect) {
+        showRemoteConnect = false;
+        return;
+      }
+      if (showSwapRecovery) {
+        showSwapRecovery = false;
+        return;
+      }
+    }
+
     // Chord: Cmd+K → Cmd+T
     if (waitingForChord) {
       waitingForChord = false;
@@ -72,6 +187,27 @@
         themePickerIndex = 0;
         return;
       }
+    }
+
+    // Cmd+Shift+P → Command Palette
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === "p") {
+      e.preventDefault();
+      showCommandPalette = true;
+      return;
+    }
+
+    // Cmd+Shift+N → New Window
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === "n") {
+      e.preventDefault();
+      handleNewWindow();
+      return;
+    }
+
+    // Cmd+W → Close File
+    if ((e.metaKey || e.ctrlKey) && e.key === "w") {
+      e.preventDefault();
+      if (activeFile) filesStore.closeFile(activeFile.path);
+      return;
     }
 
     if ((e.metaKey || e.ctrlKey) && e.key === "k") {
@@ -97,6 +233,7 @@
     showThemePicker = false;
     switchThemeEngine(name);
     settingsStore.update((s) => ({ ...s, theme: name }));
+    settingsStore.saveToRust();
   }
 
   async function openFileDialog(): Promise<void> {
@@ -119,14 +256,67 @@
     }
   }
 
-  onMount(() => {
+  async function handleNewWindow(): Promise<void> {
+    try {
+      await createWindow(activeFile?.path);
+    } catch (e) {
+      console.error("[App] Create window failed:", e);
+    }
+  }
+
+  function handleRemoteConnect(connectionId: string, host: string): void {
+    showRemoteConnect = false;
+    remoteConnectionId = connectionId;
+    remoteHost = host;
+    remoteStatus = "connected";
+  }
+
+  async function handleRemoteDisconnect(): Promise<void> {
+    if (!remoteConnectionId) return;
+    try {
+      await remoteDisconnect(remoteConnectionId);
+    } catch {
+      /* ignore */
+    }
+    remoteConnectionId = null;
+    remoteHost = null;
+    remoteStatus = "disconnected";
+  }
+
+  function handleRemoteStatusEvent(payload: RemoteStatusPayload): void {
+    if (payload.connection_id === remoteConnectionId) {
+      remoteStatus = payload.status;
+      if (payload.status === "disconnected") {
+        remoteConnectionId = null;
+        remoteHost = null;
+      }
+    }
+  }
+
+  async function checkSwapFiles(): Promise<void> {
+    try {
+      const files = await getSwapFiles();
+      if (files.length > 0) {
+        swapFiles = files;
+        showSwapRecovery = true;
+      }
+    } catch {
+      /* ignore on first run */
+    }
+  }
+
+  onMount(async () => {
+    await settingsStore.loadFromRust();
     initTheme(currentSettings?.theme);
     startPerfProbe();
     window.addEventListener("keydown", handleGlobalKeydown);
+    remoteUnlisten = await listenRemoteStatus(handleRemoteStatusEvent);
+    await checkSwapFiles();
   });
 
   onDestroy(() => {
     if (chordTimeout) clearTimeout(chordTimeout);
+    remoteUnlisten?.();
     stopPerfProbe();
     window.removeEventListener("keydown", handleGlobalKeydown);
   });
@@ -136,9 +326,21 @@
   {#if sidebarVisible}
     <div class="sidebar" style="width: {sidebarWidth}px">
       <div class="sidebar-header">
-        <span class="sidebar-title">EXPLORER</span>
+        <span class="sidebar-title">
+          {#if remoteConnectionId}
+            SSH: {remoteHost}
+          {:else}
+            EXPLORER
+          {/if}
+        </span>
+        {#if remoteConnectionId}
+          <span class="remote-indicator">{remoteStatus}</span>
+        {/if}
       </div>
-      <FileTree {rootPath} />
+      <FileTree
+        rootPath={remoteConnectionId ? null : rootPath}
+        connectionId={remoteConnectionId}
+      />
     </div>
   {/if}
   <div class="editor-area">
@@ -168,6 +370,13 @@
   </div>
 </main>
 
+{#if showCommandPalette}
+  <CommandPalette
+    {commands}
+    onClose={() => (showCommandPalette = false)}
+  />
+{/if}
+
 {#if showThemePicker}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
@@ -191,6 +400,20 @@
       {/each}
     </div>
   </div>
+{/if}
+
+{#if showRemoteConnect}
+  <RemoteConnectDialog
+    onConnect={handleRemoteConnect}
+    onClose={() => (showRemoteConnect = false)}
+  />
+{/if}
+
+{#if showSwapRecovery}
+  <SwapRecoveryDialog
+    swapFiles={swapFiles}
+    onClose={() => (showSwapRecovery = false)}
+  />
 {/if}
 
 <style>
@@ -229,6 +452,7 @@
   .sidebar-header {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     padding: 8px 12px;
     font-size: 11px;
     font-weight: 600;
@@ -240,6 +464,16 @@
 
   .sidebar-title {
     user-select: none;
+  }
+
+  .remote-indicator {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background-color: var(--ue-focusBorder, #89b4fa);
+    color: var(--ue-button-foreground, #1e1e2e);
+    font-weight: 700;
+    text-transform: capitalize;
   }
 
   .editor-area {

@@ -35,6 +35,9 @@
       <span class="item">{activeFile.language}</span>
       <span class="item">{activeFile.encoding}</span>
       <span class="item theme-name">{themeName}</span>
+      {#if activeFile?.isRemote}
+        <span class="item remote-status">SSH</span>
+      {/if}
     {/if}
   </div>
 </div>
@@ -63,5 +66,10 @@
 
   .item {
     white-space: nowrap;
+  }
+
+  .remote-status {
+    color: var(--ue-focusBorder, #89b4fa);
+    font-weight: 600;
   }
 </style>

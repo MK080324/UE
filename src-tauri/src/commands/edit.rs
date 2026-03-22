@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 use crate::document::buffer::EditOp;
 use crate::error::{AppError, AppResult};
@@ -22,6 +22,14 @@ pub struct UndoRedoResponse {
     pub total_lines: usize,
 }
 
+/// Payload broadcast to other windows when a file is edited.
+#[derive(Debug, Clone, Serialize)]
+struct FileChangedPayload {
+    pub path: String,
+    pub window_id: String,
+    pub changes: Vec<EditOp>,
+}
+
 /// Half the viewport window returned around an undo/redo affected area.
 const UNDO_VIEWPORT_HALF: usize = 250;
 
@@ -33,11 +41,16 @@ const UNDO_VIEWPORT_HALF: usize = 250;
 /// number).  The edit offsets (`from`/`to`) are then relative to the char
 /// position at that line, and the backend converts them to global Ropey
 /// offsets before applying.
+///
+/// If `window_id` is provided, a `file-changed` event is broadcast to all
+/// windows so other views of the same file can update.
 #[tauri::command]
 pub fn apply_edits(
     path: String,
     edits: Vec<EditOp>,
     viewport_start: Option<usize>,
+    window_id: Option<String>,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> AppResult<EditResponse> {
     let file_path = PathBuf::from(&path);
@@ -58,7 +71,7 @@ pub fn apply_edits(
     };
 
     let final_edits: Vec<EditOp> = if base_offset == 0 {
-        edits
+        edits.clone()
     } else {
         edits
             .iter()
@@ -77,8 +90,22 @@ pub fn apply_edits(
     }
 
     doc.parse_version += 1;
+    doc.dirty = true;
 
     let total_lines = doc.buffer.line_count();
+
+    // Broadcast file-changed event for multi-window sync.
+    if let Some(wid) = window_id {
+        let _ = app.emit(
+            "file-changed",
+            &FileChangedPayload {
+                path,
+                window_id: wid,
+                changes: edits,
+            },
+        );
+    }
+
     Ok(EditResponse {
         success: true,
         total_lines,
@@ -116,6 +143,8 @@ pub fn undo(path: String, state: State<'_, AppState>) -> AppResult<UndoRedoRespo
     };
 
     doc.parse_version += 1;
+    doc.dirty = true;
+
     build_undo_redo_response(doc, range)
 }
 
@@ -148,6 +177,8 @@ pub fn redo(path: String, state: State<'_, AppState>) -> AppResult<UndoRedoRespo
     };
 
     doc.parse_version += 1;
+    doc.dirty = true;
+
     build_undo_redo_response(doc, range)
 }
 

@@ -1,15 +1,25 @@
 <script lang="ts">
   import { listDirectory, type DirEntry } from "../bridge/file";
+  import {
+    remoteListDirectory,
+    type RemoteDirEntry,
+  } from "../bridge/remote";
   import { filesStore } from "../stores/files";
   import { openFileAndAdd } from "../actions/open-file";
+  import { openRemoteFileAndAdd } from "../actions/open-file";
 
   interface Props {
     rootPath: string | null;
+    connectionId?: string | null;
   }
 
-  let { rootPath }: Props = $props();
+  let { rootPath, connectionId = null }: Props = $props();
 
-  interface TreeNode extends DirEntry {
+  interface TreeNode {
+    name: string;
+    path: string;
+    is_dir: boolean;
+    size: number | null;
     children: TreeNode[] | null;
     expanded: boolean;
     loading: boolean;
@@ -23,8 +33,9 @@
   });
 
   $effect(() => {
-    if (rootPath) {
-      loadDirectory(rootPath).then((entries) => {
+    const path = connectionId ? "/" : rootPath;
+    if (path) {
+      loadDirectory(path).then((entries) => {
         tree = entries;
       });
     }
@@ -32,7 +43,12 @@
 
   async function loadDirectory(path: string): Promise<TreeNode[]> {
     try {
-      const entries = await listDirectory(path);
+      let entries: Array<{ name: string; path: string; is_dir: boolean; size: number | null }>;
+      if (connectionId) {
+        entries = await remoteListDirectory(connectionId, path);
+      } else {
+        entries = await listDirectory(path);
+      }
       return entries
         .sort((a, b) => {
           if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
@@ -40,7 +56,7 @@
         })
         .map((e) => ({
           ...e,
-          children: e.is_dir ? null : null,
+          children: null,
           expanded: false,
           loading: false,
         }));
@@ -67,6 +83,8 @@
   async function handleClick(node: TreeNode): Promise<void> {
     if (node.is_dir) {
       await toggleDir(node);
+    } else if (connectionId) {
+      await openRemoteFileAndAdd(connectionId, node.path);
     } else {
       await openFileAndAdd(node.path);
     }
@@ -81,7 +99,7 @@
 </script>
 
 <div class="file-tree">
-  {#if tree.length === 0 && rootPath}
+  {#if tree.length === 0 && (rootPath || connectionId)}
     <div class="empty">No files</div>
   {/if}
   {#each tree as node (node.path)}

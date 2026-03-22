@@ -33,6 +33,9 @@
       aria-selected={file.path === activeFilePath}
     >
       <span class="tab-name">
+        {#if file.isRemote}
+          <span class="remote-badge">SSH</span>
+        {/if}
         {file.name}
         {#if file.modified}
           <span class="modified-dot"></span>
@@ -93,6 +96,16 @@
     display: flex;
     align-items: center;
     gap: 4px;
+  }
+
+  .remote-badge {
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background-color: var(--ue-focusBorder, #89b4fa);
+    color: var(--ue-button-foreground, #1e1e2e);
+    letter-spacing: 0.3px;
   }
 
   .modified-dot {

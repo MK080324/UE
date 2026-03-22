@@ -6,6 +6,7 @@ use tauri::State;
 use crate::document::{self, DocumentBuffer, LoadedDocument};
 use crate::error::AppResult;
 use crate::state::{AppState, DocumentState, FileMode};
+use crate::document::swap as swap_util;
 
 /// Files >= 30 MB are opened in large-file mode.
 pub const LARGE_FILE_THRESHOLD: u64 = 30 * 1024 * 1024;
@@ -98,6 +99,7 @@ pub fn open_file(path: String, state: State<'_, AppState>) -> AppResult<OpenFile
                 FileMode::Standard
             },
             parse_version: 0,
+            dirty: false,
         },
     );
 
@@ -143,7 +145,11 @@ pub fn save_file(
 
     if let Some(doc) = docs.get_mut(&file_path) {
         doc.buffer.set_content(&content);
+        doc.dirty = false;
     }
+
+    // Clean up swap file after successful save.
+    swap_util::delete_swap_for_path(&state.swap_dir, &file_path);
 
     Ok(SaveResponse { success: true })
 }
