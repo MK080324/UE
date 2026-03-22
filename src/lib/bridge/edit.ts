@@ -59,3 +59,19 @@ export function createEditBridge(
 
   return { pushEdits, flush, destroy };
 }
+
+export interface UndoRedoResult {
+  success: boolean;
+  content: string;
+  start_line: number;
+  end_line: number;
+  total_lines: number;
+}
+
+export async function undo(path: string): Promise<UndoRedoResult> {
+  return await invoke<UndoRedoResult>("undo", { path });
+}
+
+export async function redo(path: string): Promise<UndoRedoResult> {
+  return await invoke<UndoRedoResult>("redo", { path });
+}

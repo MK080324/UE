@@ -1,7 +1,9 @@
 mod commands;
 mod document;
 mod error;
+mod search;
 mod state;
+mod syntax;
 
 use tracing_subscriber::EnvFilter;
 
@@ -27,9 +29,15 @@ pub fn run() {
             commands::file::save_file,
             commands::file::list_directory,
             commands::edit::apply_edits,
+            commands::edit::undo,
+            commands::edit::redo,
             commands::viewport::get_viewport,
             commands::viewport::get_line_count,
             commands::viewport::goto_line,
+            commands::search::search_file,
+            commands::search::cancel_search,
+            commands::search::replace_all,
+            commands::syntax::request_syntax_tokens,
             commands::perf::get_perf_metrics,
         ])
         .run(tauri::generate_context!())

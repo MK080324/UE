@@ -5,7 +5,7 @@ use tauri::State;
 
 use crate::document::{self, DocumentBuffer, LoadedDocument};
 use crate::error::AppResult;
-use crate::state::{AppState, DocumentState};
+use crate::state::{AppState, DocumentState, FileMode};
 
 /// Files >= 30 MB are opened in large-file mode.
 pub const LARGE_FILE_THRESHOLD: u64 = 30 * 1024 * 1024;
@@ -92,6 +92,12 @@ pub fn open_file(path: String, state: State<'_, AppState>) -> AppResult<OpenFile
             buffer,
             encoding: encoding.to_string(),
             path: file_path,
+            mode: if is_large {
+                FileMode::Large
+            } else {
+                FileMode::Standard
+            },
+            parse_version: 0,
         },
     );
 

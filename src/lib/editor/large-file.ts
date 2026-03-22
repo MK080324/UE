@@ -5,6 +5,7 @@ import {
   getViewport,
   gotoLine as gotoLineIPC,
 } from "../bridge/viewport";
+import type { UndoRedoResult } from "../bridge/edit";
 
 const FETCH_THRESHOLD_SCREENS = 1;
 
@@ -214,6 +215,35 @@ export class LargeFileAdapter {
     const targetLine =
       Math.max(0, Math.round(fraction * (this._totalLines - 1)));
     await this.gotoLine(targetLine);
+  }
+
+  async applyUndoRedo(result: UndoRedoResult): Promise<void> {
+    if (!result.success || !this.view) return;
+
+    this._bufferStartLine = result.start_line;
+    this._bufferEndLine = result.end_line;
+    this._totalLines = result.total_lines;
+
+    this.view.dispatch({
+      changes: {
+        from: 0,
+        to: this.view.state.doc.length,
+        insert: result.content,
+      },
+      effects: this.lineNumberCompartment.reconfigure(
+        lineNumbers({
+          formatNumber: (n: number) =>
+            String(n + this._bufferStartLine),
+        }),
+      ),
+    });
+
+    this.onTotalLinesChange?.(this._totalLines);
+  }
+
+  async refreshViewport(): Promise<void> {
+    if (!this.view) return;
+    await this.gotoLine(this._bufferStartLine);
   }
 
   getViewportStart(): number {

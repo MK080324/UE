@@ -5,13 +5,25 @@ use tauri::State;
 
 use crate::document::buffer::EditOp;
 use crate::error::{AppError, AppResult};
-use crate::state::AppState;
+use crate::state::{AppState, FileMode};
 
 #[derive(Debug, Serialize)]
 pub struct EditResponse {
     pub success: bool,
     pub total_lines: usize,
 }
+
+#[derive(Debug, Serialize)]
+pub struct UndoRedoResponse {
+    pub success: bool,
+    pub content: String,
+    pub start_line: usize,
+    pub end_line: usize,
+    pub total_lines: usize,
+}
+
+/// Half the viewport window returned around an undo/redo affected area.
+const UNDO_VIEWPORT_HALF: usize = 250;
 
 /// Apply a batch of edit operations to the Ropey shadow buffer.
 ///
@@ -45,23 +57,118 @@ pub fn apply_edits(
         None => 0,
     };
 
-    if base_offset == 0 {
-        doc.buffer.apply_edits(&edits)?;
+    let final_edits: Vec<EditOp> = if base_offset == 0 {
+        edits
     } else {
-        let adjusted: Vec<EditOp> = edits
+        edits
             .iter()
             .map(|e| EditOp {
                 from: e.from + base_offset,
                 to: e.to + base_offset,
                 insert: e.insert.clone(),
             })
-            .collect();
-        doc.buffer.apply_edits(&adjusted)?;
+            .collect()
+    };
+
+    if doc.mode == FileMode::Large {
+        doc.buffer.apply_edits_with_history(&final_edits)?;
+    } else {
+        doc.buffer.apply_edits(&final_edits)?;
     }
+
+    doc.parse_version += 1;
 
     let total_lines = doc.buffer.line_count();
     Ok(EditResponse {
         success: true,
+        total_lines,
+    })
+}
+
+/// Undo the most recent edit group (large-file mode).
+///
+/// Returns the affected viewport text so the frontend can update its view.
+#[tauri::command]
+pub fn undo(path: String, state: State<'_, AppState>) -> AppResult<UndoRedoResponse> {
+    let file_path = PathBuf::from(&path);
+
+    let mut docs = state
+        .documents
+        .lock()
+        .map_err(|e| AppError::Other(format!("Lock poisoned: {e}")))?;
+
+    let doc = docs
+        .get_mut(&file_path)
+        .ok_or_else(|| AppError::DocumentNotFound(path.clone()))?;
+
+    let range = match doc.buffer.undo() {
+        Some(r) => r,
+        None => {
+            let total_lines = doc.buffer.line_count();
+            return Ok(UndoRedoResponse {
+                success: false,
+                content: String::new(),
+                start_line: 0,
+                end_line: 0,
+                total_lines,
+            });
+        }
+    };
+
+    doc.parse_version += 1;
+    build_undo_redo_response(doc, range)
+}
+
+/// Redo the most recently undone edit group (large-file mode).
+#[tauri::command]
+pub fn redo(path: String, state: State<'_, AppState>) -> AppResult<UndoRedoResponse> {
+    let file_path = PathBuf::from(&path);
+
+    let mut docs = state
+        .documents
+        .lock()
+        .map_err(|e| AppError::Other(format!("Lock poisoned: {e}")))?;
+
+    let doc = docs
+        .get_mut(&file_path)
+        .ok_or_else(|| AppError::DocumentNotFound(path.clone()))?;
+
+    let range = match doc.buffer.redo() {
+        Some(r) => r,
+        None => {
+            let total_lines = doc.buffer.line_count();
+            return Ok(UndoRedoResponse {
+                success: false,
+                content: String::new(),
+                start_line: 0,
+                end_line: 0,
+                total_lines,
+            });
+        }
+    };
+
+    doc.parse_version += 1;
+    build_undo_redo_response(doc, range)
+}
+
+/// Build an `UndoRedoResponse` centred on the affected character range.
+fn build_undo_redo_response(
+    doc: &crate::state::DocumentState,
+    range: crate::document::history::AffectedRange,
+) -> AppResult<UndoRedoResponse> {
+    let total_lines = doc.buffer.line_count();
+    let affected_line = doc.buffer.char_to_line(range.char_start);
+
+    let start_line = affected_line.saturating_sub(UNDO_VIEWPORT_HALF);
+    let end_line = (affected_line + UNDO_VIEWPORT_HALF).min(total_lines);
+
+    let content = doc.buffer.get_lines_text(start_line, end_line)?;
+
+    Ok(UndoRedoResponse {
+        success: true,
+        content,
+        start_line,
+        end_line,
         total_lines,
     })
 }

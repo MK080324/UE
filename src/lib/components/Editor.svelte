@@ -4,11 +4,18 @@
   import { EditorState } from "@codemirror/state";
   import { keymap } from "@codemirror/view";
   import { createEditorState, createLargeFileExtensions } from "../editor/setup";
-  import { createEditBridge, type Edit } from "../bridge/edit";
+  import { createEditBridge, type Edit, undo as undoIPC, redo as redoIPC } from "../bridge/edit";
   import { LargeFileAdapter } from "../editor/large-file";
+  import {
+    syntaxTokenExtension,
+    applySyntaxTokens,
+    listenSyntaxTokens,
+  } from "../bridge/syntax";
   import { appKeyBindings } from "../editor/keybindings";
   import { editorStore } from "../stores/editor";
   import { filesStore } from "../stores/files";
+  import SearchPanel from "./SearchPanel.svelte";
+  import type { UnlistenFn } from "@tauri-apps/api/event";
 
   interface Props {
     content: string;
@@ -47,11 +54,17 @@
   let gotoLineInput = $state("");
   let gotoLineInputEl: HTMLInputElement | undefined = $state();
 
+  // Search panel (large file mode)
+  let showSearch = $state(false);
+
   // Custom scrollbar state (large file mode)
   let scrollFraction = $state(0);
   let scrollTrackEl: HTMLDivElement | undefined = $state();
   let isDragging = $state(false);
   let largeTotalLines = $state(initialTotalLines);
+
+  // Event listeners
+  let syntaxUnlisten: UnlistenFn | undefined;
 
   const editBridge =
     initialMode === "large"
@@ -78,6 +91,7 @@
     }
   }
 
+  // --- Goto Line ---
   function openGotoLine(): void {
     showGotoLine = true;
     gotoLineInput = "";
@@ -121,7 +135,45 @@
     }
   }
 
-  // Custom scrollbar handlers
+  // --- Undo/Redo (large file mode) ---
+  async function handleUndo(): Promise<void> {
+    if (!adapter || initialMode !== "large") return;
+    try {
+      const result = await undoIPC(initialPath);
+      await adapter.applyUndoRedo(result);
+      if (view) handleUpdate(view);
+    } catch (e) {
+      console.error("[Editor] Undo failed:", e);
+    }
+  }
+
+  async function handleRedo(): Promise<void> {
+    if (!adapter || initialMode !== "large") return;
+    try {
+      const result = await redoIPC(initialPath);
+      await adapter.applyUndoRedo(result);
+      if (view) handleUpdate(view);
+    } catch (e) {
+      console.error("[Editor] Redo failed:", e);
+    }
+  }
+
+  // --- Search (large file mode) ---
+  function handleSearchGotoLine(line: number): void {
+    if (adapter) {
+      adapter.gotoLine(line).then(() => {
+        if (view) handleUpdate(view);
+      });
+    }
+  }
+
+  function handleViewportRefresh(): void {
+    adapter?.refreshViewport().then(() => {
+      if (view) handleUpdate(view);
+    });
+  }
+
+  // --- Custom scrollbar ---
   function handleScrollbarMousedown(e: MouseEvent): void {
     if (!scrollTrackEl || initialMode !== "large") return;
     e.preventDefault();
@@ -158,6 +210,7 @@
     }, 50);
   }
 
+  // --- Doc change listener ---
   function buildDocChangeListener(
     isLargeMode: boolean,
   ): (update: import("@codemirror/view").ViewUpdate) => void {
@@ -187,6 +240,7 @@
     };
   }
 
+  // --- Keybindings ---
   const gotoLineKeyBinding = {
     key: "Ctrl-g",
     run: () => {
@@ -195,6 +249,33 @@
     },
     preventDefault: true,
   };
+
+  const largeFileKeyBindings = [
+    {
+      key: "Mod-z",
+      run: () => {
+        handleUndo();
+        return true;
+      },
+      preventDefault: true,
+    },
+    {
+      key: "Mod-Shift-z",
+      run: () => {
+        handleRedo();
+        return true;
+      },
+      preventDefault: true,
+    },
+    {
+      key: "Mod-f",
+      run: () => {
+        showSearch = !showSearch;
+        return true;
+      },
+      preventDefault: true,
+    },
+  ];
 
   onMount(() => {
     if (!containerEl) return;
@@ -216,9 +297,14 @@
       const state = EditorState.create({
         doc: initialContent,
         extensions: [
+          keymap.of([
+            ...largeFileKeyBindings,
+            gotoLineKeyBinding,
+            ...appKeyBindings,
+          ]),
           ...createLargeFileExtensions(),
           ...adapter.getExtensions(),
-          keymap.of([gotoLineKeyBinding, ...appKeyBindings]),
+          syntaxTokenExtension(),
           EditorView.updateListener.of(buildDocChangeListener(true)),
         ],
       });
@@ -226,6 +312,15 @@
       view = new EditorView({ state, parent: containerEl });
       adapter.setView(view);
       handleUpdate(view);
+
+      // Listen for syntax tokens from Rust
+      listenSyntaxTokens(initialPath, (payload) => {
+        if (view && adapter) {
+          applySyntaxTokens(view, payload.tokens, adapter.bufferStartLine);
+        }
+      }).then((fn) => {
+        syntaxUnlisten = fn;
+      });
     } else {
       const state = createEditorState(initialContent, initialLang, [
         keymap.of([gotoLineKeyBinding, ...appKeyBindings]),
@@ -239,6 +334,7 @@
 
   onDestroy(() => {
     if (scrollDebounceTimer) clearTimeout(scrollDebounceTimer);
+    syntaxUnlisten?.();
     editBridge.destroy();
     adapter?.destroy();
     view?.destroy();
@@ -246,6 +342,18 @@
 </script>
 
 <div class="editor-wrapper" class:large-file-mode={initialMode === "large"}>
+  {#if showSearch && initialMode === "large"}
+    <SearchPanel
+      filePath={initialPath}
+      onClose={() => {
+        showSearch = false;
+        view?.focus();
+      }}
+      onGotoLine={handleSearchGotoLine}
+      onViewportRefresh={handleViewportRefresh}
+    />
+  {/if}
+
   <div class="editor-container" bind:this={containerEl}></div>
 
   {#if initialMode === "large"}
@@ -290,6 +398,7 @@
     overflow: hidden;
     position: relative;
     display: flex;
+    flex-direction: column;
   }
 
   .editor-container {
@@ -318,14 +427,29 @@
     display: none;
   }
 
+  /* Large file mode layout: editor + scrollbar side by side */
+  .large-file-mode {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .large-file-mode > .editor-container {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
   /* Custom scrollbar */
   .custom-scrollbar {
     width: 14px;
     background-color: #181825;
     border-left: 1px solid #313244;
-    position: relative;
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
     cursor: pointer;
-    flex-shrink: 0;
+    z-index: 10;
   }
 
   .scrollbar-thumb {
@@ -377,5 +501,41 @@
   .goto-line-overlay input[type="number"] {
     appearance: textfield;
     -moz-appearance: textfield;
+  }
+
+  /* Syntax token colors (Tree-sitter via Rust) */
+  :global(.tok-keyword) {
+    color: #cba6f7;
+  }
+  :global(.tok-string) {
+    color: #a6e3a1;
+  }
+  :global(.tok-number) {
+    color: #fab387;
+  }
+  :global(.tok-comment) {
+    color: #6c7086;
+    font-style: italic;
+  }
+  :global(.tok-typeName) {
+    color: #f9e2af;
+  }
+  :global(.tok-function) {
+    color: #89b4fa;
+  }
+  :global(.tok-variableName) {
+    color: #cdd6f4;
+  }
+  :global(.tok-operator) {
+    color: #89dceb;
+  }
+  :global(.tok-punctuation) {
+    color: #9399b2;
+  }
+  :global(.tok-propertyName) {
+    color: #74c7ec;
+  }
+  :global(.tok-constant) {
+    color: #fab387;
   }
 </style>

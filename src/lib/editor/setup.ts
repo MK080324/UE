@@ -106,7 +106,6 @@ export function createLargeFileExtensions(): Extension[] {
     keymap.of([
       ...closeBracketsKeymap,
       ...defaultKeymap,
-      ...searchKeymap,
       indentWithTab,
     ]),
   ];

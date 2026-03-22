@@ -1,6 +1,7 @@
 use ropey::Rope;
 use serde::Deserialize;
 
+use crate::document::history::{AffectedRange, EditGroup, EditHistory, HistoryEntry};
 use crate::error::{AppError, AppResult};
 
 /// A single edit operation: replace the byte range [from, to) with `insert`.
@@ -17,6 +18,7 @@ pub struct EditOp {
 /// Text buffer backed by Ropey, serving as the shadow copy on the Rust side.
 pub struct DocumentBuffer {
     rope: Rope,
+    history: EditHistory,
 }
 
 impl DocumentBuffer {
@@ -24,6 +26,7 @@ impl DocumentBuffer {
     pub fn from_str(text: &str) -> Self {
         Self {
             rope: Rope::from_str(text),
+            history: EditHistory::new(),
         }
     }
 
@@ -31,6 +34,11 @@ impl DocumentBuffer {
     #[allow(dead_code)]
     pub fn to_string_content(&self) -> String {
         self.rope.to_string()
+    }
+
+    /// Get a reference to the internal Rope.
+    pub fn rope(&self) -> &Rope {
+        &self.rope
     }
 
     /// Get the total number of lines.
@@ -44,12 +52,22 @@ impl DocumentBuffer {
         self.rope.len_chars()
     }
 
-    /// Apply a batch of edit operations.
+    /// Convert a byte offset to a char offset in the rope.
+    #[allow(dead_code)]
+    pub fn byte_to_char(&self, byte_idx: usize) -> usize {
+        self.rope.byte_to_char(byte_idx)
+    }
+
+    /// Convert a char index to a 0-based line number.
+    pub fn char_to_line(&self, char_idx: usize) -> usize {
+        self.rope.char_to_line(char_idx.min(self.rope.len_chars().saturating_sub(1)))
+    }
+
+    /// Apply a batch of edit operations (without recording history).
     ///
     /// Edits are applied in reverse order (highest offset first) so that
     /// earlier offsets remain valid after later edits.
     pub fn apply_edits(&mut self, edits: &[EditOp]) -> AppResult<()> {
-        // Sort edits by `from` descending so we process from end to start.
         let mut sorted_edits: Vec<&EditOp> = edits.iter().collect();
         sorted_edits.sort_by(|a, b| b.from.cmp(&a.from));
 
@@ -69,7 +87,6 @@ impl DocumentBuffer {
                 )));
             }
 
-            // Remove the range [from, to), then insert new text at `from`.
             if edit.from != edit.to {
                 self.rope.remove(edit.from..edit.to);
             }
@@ -79,6 +96,69 @@ impl DocumentBuffer {
         }
 
         Ok(())
+    }
+
+    /// Apply a batch of edit operations AND record them in the undo history.
+    ///
+    /// Used for large-file mode where Rust owns the undo stack.
+    pub fn apply_edits_with_history(&mut self, edits: &[EditOp]) -> AppResult<()> {
+        let mut sorted_edits: Vec<&EditOp> = edits.iter().collect();
+        sorted_edits.sort_by(|a, b| b.from.cmp(&a.from));
+
+        let total_chars = self.rope.len_chars();
+        let mut entries = Vec::new();
+
+        for edit in sorted_edits {
+            if edit.from > total_chars || edit.to > total_chars {
+                return Err(AppError::Other(format!(
+                    "Edit range [{}, {}) out of bounds (document has {} chars)",
+                    edit.from, edit.to, total_chars
+                )));
+            }
+            if edit.from > edit.to {
+                return Err(AppError::Other(format!(
+                    "Invalid edit range: from ({}) > to ({})",
+                    edit.from, edit.to
+                )));
+            }
+
+            // Capture old text before applying.
+            let old_text = if edit.from != edit.to {
+                self.rope.slice(edit.from..edit.to).to_string()
+            } else {
+                String::new()
+            };
+
+            // Apply the edit.
+            if edit.from != edit.to {
+                self.rope.remove(edit.from..edit.to);
+            }
+            if !edit.insert.is_empty() {
+                self.rope.insert(edit.from, &edit.insert);
+            }
+
+            entries.push(HistoryEntry::new(edit.from, old_text, edit.insert.clone()));
+        }
+
+        if !entries.is_empty() {
+            self.history.push(EditGroup::new(entries));
+        }
+
+        Ok(())
+    }
+
+    /// Undo the most recent edit group.
+    ///
+    /// Returns the affected char range, or `None` if nothing to undo.
+    pub fn undo(&mut self) -> Option<AffectedRange> {
+        self.history.undo(&mut self.rope)
+    }
+
+    /// Redo the most recently undone edit group.
+    ///
+    /// Returns the affected char range, or `None` if nothing to redo.
+    pub fn redo(&mut self) -> Option<AffectedRange> {
+        self.history.redo(&mut self.rope)
     }
 
     /// Get text content for a range of lines [start_line, end_line).
@@ -188,7 +268,6 @@ mod tests {
     #[test]
     fn apply_edits_batch_multiple() {
         let mut buf = DocumentBuffer::from_str("aabbcc");
-        // Replace "aa" with "xx" and "cc" with "zz" in one batch.
         buf.apply_edits(&[
             EditOp {
                 from: 0,
@@ -271,7 +350,6 @@ mod tests {
     #[test]
     fn get_lines_text_basic() {
         let buf = DocumentBuffer::from_str("line0\nline1\nline2\nline3\n");
-        // [0, 2) = line0 and line1
         let text = buf.get_lines_text(0, 2).unwrap();
         assert_eq!(text, "line0\nline1\n");
     }
@@ -279,7 +357,6 @@ mod tests {
     #[test]
     fn get_lines_text_full_range() {
         let buf = DocumentBuffer::from_str("a\nb\nc");
-        // Ropey: 3 lines (no trailing newline)
         let text = buf.get_lines_text(0, 3).unwrap();
         assert_eq!(text, "a\nb\nc");
     }
@@ -287,7 +364,6 @@ mod tests {
     #[test]
     fn get_lines_text_clamped_end() {
         let buf = DocumentBuffer::from_str("a\nb\nc");
-        // end_line = 100 should clamp to total lines
         let text = buf.get_lines_text(0, 100).unwrap();
         assert_eq!(text, "a\nb\nc");
     }
@@ -310,14 +386,13 @@ mod tests {
     fn line_to_char_idx_basic() {
         let buf = DocumentBuffer::from_str("abc\ndef\nghi");
         assert_eq!(buf.line_to_char_idx(0).unwrap(), 0);
-        assert_eq!(buf.line_to_char_idx(1).unwrap(), 4); // after "abc\n"
-        assert_eq!(buf.line_to_char_idx(2).unwrap(), 8); // after "abc\ndef\n"
+        assert_eq!(buf.line_to_char_idx(1).unwrap(), 4);
+        assert_eq!(buf.line_to_char_idx(2).unwrap(), 8);
     }
 
     #[test]
     fn line_to_char_idx_end_sentinel() {
         let buf = DocumentBuffer::from_str("abc\ndef");
-        // line_count() = 2, line_to_char_idx(2) should return len_chars()
         assert_eq!(buf.line_to_char_idx(2).unwrap(), 7);
     }
 
@@ -326,5 +401,57 @@ mod tests {
         let buf = DocumentBuffer::from_str("abc");
         let result = buf.line_to_char_idx(5);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn apply_edits_with_history_and_undo() {
+        let mut buf = DocumentBuffer::from_str("hello world");
+
+        buf.apply_edits_with_history(&[EditOp {
+            from: 6,
+            to: 11,
+            insert: "rust".to_string(),
+        }])
+        .unwrap();
+        assert_eq!(buf.to_string_content(), "hello rust");
+
+        let range = buf.undo().unwrap();
+        assert_eq!(buf.to_string_content(), "hello world");
+        assert_eq!(range.char_start, 6);
+
+        let range = buf.redo().unwrap();
+        assert_eq!(buf.to_string_content(), "hello rust");
+        assert_eq!(range.char_start, 6);
+    }
+
+    #[test]
+    fn apply_edits_with_history_batch_undo() {
+        let mut buf = DocumentBuffer::from_str("aabbcc");
+        buf.apply_edits_with_history(&[
+            EditOp {
+                from: 0,
+                to: 2,
+                insert: "xx".to_string(),
+            },
+            EditOp {
+                from: 4,
+                to: 6,
+                insert: "zz".to_string(),
+            },
+        ])
+        .unwrap();
+        assert_eq!(buf.to_string_content(), "xxbbzz");
+
+        buf.undo().unwrap();
+        assert_eq!(buf.to_string_content(), "aabbcc");
+    }
+
+    #[test]
+    fn char_to_line_basic() {
+        let buf = DocumentBuffer::from_str("abc\ndef\nghi");
+        assert_eq!(buf.char_to_line(0), 0);
+        assert_eq!(buf.char_to_line(3), 0); // the \n char
+        assert_eq!(buf.char_to_line(4), 1); // start of "def"
+        assert_eq!(buf.char_to_line(8), 2); // start of "ghi"
     }
 }
