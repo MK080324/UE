@@ -1,6 +1,7 @@
 mod commands;
 mod document;
 mod error;
+mod remote;
 mod search;
 mod state;
 mod syntax;
@@ -38,6 +39,12 @@ pub fn run() {
             commands::search::cancel_search,
             commands::search::replace_all,
             commands::syntax::request_syntax_tokens,
+            commands::remote::remote_connect,
+            commands::remote::remote_disconnect,
+            commands::remote::remote_list_directory,
+            commands::remote::remote_open_file,
+            commands::remote::remote_save_file,
+            commands::remote::list_saved_connections,
             commands::perf::get_perf_metrics,
         ])
         .run(tauri::generate_context!())

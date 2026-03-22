@@ -52,8 +52,8 @@
 <style>
   .tab-bar {
     display: flex;
-    background-color: #181825;
-    border-bottom: 1px solid #313244;
+    background-color: var(--ue-tab-inactiveBackground, #181825);
+    border-bottom: 1px solid var(--ue-panel-border, #313244);
     height: 36px;
     overflow-x: auto;
     overflow-y: hidden;
@@ -71,22 +71,22 @@
     padding: 0 12px;
     cursor: pointer;
     font-size: 12px;
-    color: #6c7086;
-    border-right: 1px solid #313244;
+    color: var(--ue-tab-inactiveForeground, #6c7086);
+    border-right: 1px solid var(--ue-panel-border, #313244);
     white-space: nowrap;
     min-width: 0;
     flex-shrink: 0;
   }
 
   .tab:hover {
-    color: #cdd6f4;
-    background-color: rgba(205, 214, 244, 0.05);
+    color: var(--ue-tab-activeForeground, #cdd6f4);
+    background-color: rgba(255, 255, 255, 0.03);
   }
 
   .tab.active {
-    color: #cdd6f4;
-    background-color: #1e1e2e;
-    border-bottom: 2px solid #89b4fa;
+    color: var(--ue-tab-activeForeground, #cdd6f4);
+    background-color: var(--ue-tab-activeBackground, #1e1e2e);
+    border-bottom: 2px solid var(--ue-focusBorder, #89b4fa);
   }
 
   .tab-name {
@@ -99,14 +99,14 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background-color: #f9e2af;
+    background-color: var(--ue-tok-type, #f9e2af);
     display: inline-block;
   }
 
   .close-btn {
     background: none;
     border: none;
-    color: #6c7086;
+    color: var(--ue-tab-inactiveForeground, #6c7086);
     cursor: pointer;
     padding: 0;
     font-size: 12px;
@@ -120,7 +120,7 @@
   }
 
   .close-btn:hover {
-    color: #cdd6f4;
-    background-color: rgba(205, 214, 244, 0.15);
+    color: var(--ue-tab-activeForeground, #cdd6f4);
+    background-color: rgba(255, 255, 255, 0.1);
   }
 </style>

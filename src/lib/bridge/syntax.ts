@@ -2,6 +2,10 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { StateEffect, StateField, RangeSetBuilder } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
+import { getCurrentTheme } from "../theme/engine";
+import type { TokenColors } from "../theme/types";
+
+const MIN_GRADIENT_LENGTH = 3;
 
 export interface SyntaxToken {
   start_line: number;
@@ -103,10 +107,20 @@ export function applySyntaxTokens(
       const clampedTo = Math.max(clampedFrom, Math.min(to, doc.length));
 
       if (clampedFrom < clampedTo) {
+        let cls = tokenClass(token.token_type);
+        const len = clampedTo - clampedFrom;
+        if (
+          len >= MIN_GRADIENT_LENGTH &&
+          getCurrentTheme().gradients[
+            token.token_type as keyof TokenColors
+          ]
+        ) {
+          cls += ` ue-grad-${token.token_type}`;
+        }
         builder.add(
           clampedFrom,
           clampedTo,
-          Decoration.mark({ class: tokenClass(token.token_type) }),
+          Decoration.mark({ class: cls }),
         );
       }
     } catch {

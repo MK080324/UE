@@ -1,13 +1,12 @@
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, dropCursor, rectangularSelection, crosshairCursor, keymap } from "@codemirror/view";
-import { defaultHighlightStyle, syntaxHighlighting, indentOnInput, bracketMatching, foldGutter, foldKeymap } from "@codemirror/language";
+import { indentOnInput, bracketMatching, foldGutter, foldKeymap } from "@codemirror/language";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
 import { yaml } from "@codemirror/lang-yaml";
-import { oneDark } from "@codemirror/theme-one-dark";
 
 export function getLanguageExtension(language: string): Extension | null {
   switch (language.toLowerCase()) {
@@ -57,8 +56,6 @@ export function createEditorExtensions(language: string): Extension[] {
     foldGutter(),
     highlightSelectionMatches(),
     history(),
-    syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-    oneDark,
     keymap.of([
       ...closeBracketsKeymap,
       ...defaultKeymap,
@@ -101,8 +98,6 @@ export function createLargeFileExtensions(): Extension[] {
     bracketMatching(),
     closeBrackets(),
     highlightSelectionMatches(),
-    syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-    oneDark,
     keymap.of([
       ...closeBracketsKeymap,
       ...defaultKeymap,

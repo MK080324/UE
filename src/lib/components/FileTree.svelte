@@ -131,22 +131,22 @@
     padding: 2px 8px;
     cursor: pointer;
     white-space: nowrap;
-    color: #cdd6f4;
+    color: var(--ue-sideBar-foreground, #cdd6f4);
     border-radius: 3px;
     margin: 0 4px;
   }
 
   .tree-item:hover {
-    background-color: rgba(205, 214, 244, 0.08);
+    background-color: rgba(255, 255, 255, 0.05);
   }
 
   .tree-item.active {
-    background-color: rgba(137, 180, 250, 0.15);
-    color: #89b4fa;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: var(--ue-focusBorder, #89b4fa);
   }
 
   .tree-item.directory {
-    color: #a6adc8;
+    color: var(--ue-sideBar-foreground, #a6adc8);
   }
 
   .icon {
@@ -154,7 +154,7 @@
     text-align: center;
     flex-shrink: 0;
     font-size: 11px;
-    color: #6c7086;
+    color: var(--ue-sideBarSectionHeader-foreground, #6c7086);
   }
 
   .name {
@@ -163,12 +163,12 @@
   }
 
   .loading {
-    color: #6c7086;
+    color: var(--ue-sideBarSectionHeader-foreground, #6c7086);
     font-size: 11px;
   }
 
   .empty {
-    color: #6c7086;
+    color: var(--ue-sideBarSectionHeader-foreground, #6c7086);
     padding: 12px;
     font-size: 12px;
   }

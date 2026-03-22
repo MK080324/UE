@@ -214,8 +214,8 @@
 
 <style>
   .search-panel {
-    background-color: #1e1e2e;
-    border-bottom: 1px solid #313244;
+    background-color: var(--ue-editor-background, #1e1e2e);
+    border-bottom: 1px solid var(--ue-panel-border, #313244);
     padding: 6px 8px;
     flex-shrink: 0;
   }
@@ -235,9 +235,9 @@
   .search-field input {
     width: 100%;
     padding: 4px 8px;
-    background-color: #313244;
-    color: #cdd6f4;
-    border: 1px solid #45475a;
+    background-color: var(--ue-input-background, #313244);
+    color: var(--ue-input-foreground, #cdd6f4);
+    border: 1px solid var(--ue-input-border, #45475a);
     border-radius: 3px;
     font-size: 13px;
     outline: none;
@@ -245,7 +245,7 @@
   }
 
   .search-field input:focus {
-    border-color: #89b4fa;
+    border-color: var(--ue-focusBorder, #89b4fa);
   }
 
   .toggle-btn,
@@ -253,7 +253,7 @@
   .action-btn {
     background: none;
     border: 1px solid transparent;
-    color: #6c7086;
+    color: var(--ue-statusBar-foreground, #6c7086);
     cursor: pointer;
     border-radius: 3px;
     font-size: 12px;
@@ -264,24 +264,24 @@
   .toggle-btn:hover,
   .close-btn:hover,
   .action-btn:hover {
-    background-color: #313244;
-    color: #cdd6f4;
+    background-color: var(--ue-input-background, #313244);
+    color: var(--ue-editor-foreground, #cdd6f4);
   }
 
   .toggle-btn.active {
-    background-color: #45475a;
-    color: #89b4fa;
-    border-color: #89b4fa;
+    background-color: var(--ue-editor-selectionBackground, #45475a);
+    color: var(--ue-focusBorder, #89b4fa);
+    border-color: var(--ue-focusBorder, #89b4fa);
   }
 
   .action-btn {
-    background-color: #313244;
-    color: #cdd6f4;
+    background-color: var(--ue-input-background, #313244);
+    color: var(--ue-editor-foreground, #cdd6f4);
   }
 
   .results-info {
     font-size: 11px;
-    color: #6c7086;
+    color: var(--ue-statusBar-foreground, #6c7086);
     padding: 2px 4px;
   }
 
@@ -290,7 +290,7 @@
     overflow-y: auto;
     margin-top: 4px;
     scrollbar-width: thin;
-    scrollbar-color: #585b70 transparent;
+    scrollbar-color: var(--ue-scrollbarSlider-background, #585b70) transparent;
   }
 
   .result-item {
@@ -300,7 +300,7 @@
     padding: 2px 8px;
     cursor: pointer;
     font-size: 12px;
-    color: #cdd6f4;
+    color: var(--ue-editor-foreground, #cdd6f4);
     background: none;
     border: none;
     width: 100%;
@@ -309,11 +309,11 @@
   }
 
   .result-item:hover {
-    background-color: #313244;
+    background-color: var(--ue-input-background, #313244);
   }
 
   .result-line {
-    color: #89b4fa;
+    color: var(--ue-focusBorder, #89b4fa);
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
     min-width: 60px;
@@ -323,14 +323,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: #a6adc8;
+    color: var(--ue-editor-foreground, #a6adc8);
     font-family: "SF Mono", "Fira Code", monospace;
   }
 
   .results-overflow {
     padding: 4px 8px;
     font-size: 11px;
-    color: #6c7086;
+    color: var(--ue-statusBar-foreground, #6c7086);
     font-style: italic;
   }
 </style>

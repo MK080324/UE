@@ -4,6 +4,8 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use crate::document::DocumentBuffer;
+use crate::remote::cache::RemoteCache;
+use crate::remote::sftp::SftpConnection;
 
 /// Whether a file was opened in standard (< 30 MB) or large (>= 30 MB) mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,13 +34,24 @@ pub struct AppState {
     /// Active background searches keyed by request_id.
     /// The `AtomicBool` is set to `true` to cancel.
     pub active_searches: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    /// Active remote SSH/SFTP connections keyed by connection_id.
+    pub remote_connections: tokio::sync::Mutex<HashMap<String, SftpConnection>>,
+    /// LRU cache for downloaded remote files.
+    pub remote_cache: Mutex<RemoteCache>,
 }
 
 impl AppState {
     pub fn new() -> Self {
+        let cache_dir = dirs::cache_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("ultimate-editor")
+            .join("remote-cache");
+
         Self {
             documents: Mutex::new(HashMap::new()),
             active_searches: Mutex::new(HashMap::new()),
+            remote_connections: tokio::sync::Mutex::new(HashMap::new()),
+            remote_cache: Mutex::new(RemoteCache::new(cache_dir)),
         }
     }
 }

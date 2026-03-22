@@ -12,6 +12,12 @@
     listenSyntaxTokens,
   } from "../bridge/syntax";
   import { appKeyBindings } from "../editor/keybindings";
+  import { gradientExtension } from "../editor/gradient";
+  import {
+    getThemeExtensions,
+    registerView,
+    unregisterView,
+  } from "../theme/engine";
   import { editorStore } from "../stores/editor";
   import { filesStore } from "../stores/files";
   import SearchPanel from "./SearchPanel.svelte";
@@ -303,6 +309,7 @@
             ...appKeyBindings,
           ]),
           ...createLargeFileExtensions(),
+          ...getThemeExtensions(),
           ...adapter.getExtensions(),
           syntaxTokenExtension(),
           EditorView.updateListener.of(buildDocChangeListener(true)),
@@ -311,6 +318,7 @@
 
       view = new EditorView({ state, parent: containerEl });
       adapter.setView(view);
+      registerView(view);
       handleUpdate(view);
 
       // Listen for syntax tokens from Rust
@@ -324,10 +332,13 @@
     } else {
       const state = createEditorState(initialContent, initialLang, [
         keymap.of([gotoLineKeyBinding, ...appKeyBindings]),
+        ...getThemeExtensions(),
+        gradientExtension(),
         EditorView.updateListener.of(buildDocChangeListener(false)),
       ]);
 
       view = new EditorView({ state, parent: containerEl });
+      registerView(view);
       handleUpdate(view);
     }
   });
@@ -335,6 +346,7 @@
   onDestroy(() => {
     if (scrollDebounceTimer) clearTimeout(scrollDebounceTimer);
     syntaxUnlisten?.();
+    if (view) unregisterView(view);
     editBridge.destroy();
     adapter?.destroy();
     view?.destroy();
@@ -442,8 +454,8 @@
   /* Custom scrollbar */
   .custom-scrollbar {
     width: 14px;
-    background-color: #181825;
-    border-left: 1px solid #313244;
+    background-color: var(--ue-sideBar-background, #181825);
+    border-left: 1px solid var(--ue-panel-border, #313244);
     position: absolute;
     right: 0;
     top: 0;
@@ -457,14 +469,14 @@
     left: 2px;
     right: 2px;
     height: 30px;
-    background-color: #585b70;
+    background-color: var(--ue-scrollbarSlider-background, #585b70);
     border-radius: 3px;
     min-height: 20px;
     transition: background-color 0.15s;
   }
 
   .scrollbar-thumb:hover {
-    background-color: #6c7086;
+    background-color: var(--ue-scrollbarSlider-hoverBackground, #6c7086);
   }
 
   /* Goto line overlay */
@@ -480,16 +492,16 @@
   .goto-line-overlay input {
     width: 200px;
     padding: 6px 12px;
-    background-color: #313244;
-    color: #cdd6f4;
-    border: 1px solid #585b70;
+    background-color: var(--ue-input-background, #313244);
+    color: var(--ue-input-foreground, #cdd6f4);
+    border: 1px solid var(--ue-input-border, #585b70);
     border-radius: 4px;
     font-size: 14px;
     outline: none;
   }
 
   .goto-line-overlay input:focus {
-    border-color: #89b4fa;
+    border-color: var(--ue-focusBorder, #89b4fa);
   }
 
   .goto-line-overlay input[type="number"]::-webkit-outer-spin-button,
@@ -501,41 +513,5 @@
   .goto-line-overlay input[type="number"] {
     appearance: textfield;
     -moz-appearance: textfield;
-  }
-
-  /* Syntax token colors (Tree-sitter via Rust) */
-  :global(.tok-keyword) {
-    color: #cba6f7;
-  }
-  :global(.tok-string) {
-    color: #a6e3a1;
-  }
-  :global(.tok-number) {
-    color: #fab387;
-  }
-  :global(.tok-comment) {
-    color: #6c7086;
-    font-style: italic;
-  }
-  :global(.tok-typeName) {
-    color: #f9e2af;
-  }
-  :global(.tok-function) {
-    color: #89b4fa;
-  }
-  :global(.tok-variableName) {
-    color: #cdd6f4;
-  }
-  :global(.tok-operator) {
-    color: #89dceb;
-  }
-  :global(.tok-punctuation) {
-    color: #9399b2;
-  }
-  :global(.tok-propertyName) {
-    color: #74c7ec;
-  }
-  :global(.tok-constant) {
-    color: #fab387;
   }
 </style>

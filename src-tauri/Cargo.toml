@@ -32,6 +32,13 @@ tree-sitter-yaml = "0.7"
 tree-sitter-md = "0.5"
 regex = "1"
 uuid = { version = "1", features = ["v4"] }
+russh = "0.54"
+russh-sftp = "2"
+russh-keys = "0.45"
+blake3 = "1"
+tokio = { version = "1", features = ["sync", "time"] }
+async-trait = "0.1"
+dirs = "6"
 
 [profile.release]
 panic = "abort"
