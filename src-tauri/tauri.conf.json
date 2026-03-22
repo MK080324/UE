@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/nicegui/tauri-app/main/src-tauri/gen/schemas/desktop-schema.json",
   "productName": "Ultimate Editor",
-  "identifier": "com.ue.app",
+  "identifier": "com.ultimate-editor.ue",
   "version": "0.1.0",
   "build": {
     "beforeDevCommand": "npm run dev",
