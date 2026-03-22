@@ -58,10 +58,7 @@ pub fn get_viewport(
 
 /// Get the total number of lines in a document.
 #[tauri::command]
-pub fn get_line_count(
-    path: String,
-    state: State<'_, AppState>,
-) -> AppResult<LineCountResponse> {
+pub fn get_line_count(path: String, state: State<'_, AppState>) -> AppResult<LineCountResponse> {
     let file_path = PathBuf::from(&path);
 
     let docs = state

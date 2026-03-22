@@ -45,13 +45,9 @@ impl SftpConnection {
         });
 
         let handler = ClientHandler;
-        let mut handle = client::connect(
-            ssh_config,
-            (config.host.as_str(), config.port),
-            handler,
-        )
-        .await
-        .map_err(|e| AppError::Other(format!("SSH connect failed: {e}")))?;
+        let mut handle = client::connect(ssh_config, (config.host.as_str(), config.port), handler)
+            .await
+            .map_err(|e| AppError::Other(format!("SSH connect failed: {e}")))?;
 
         // Authenticate.
         match &config.auth {

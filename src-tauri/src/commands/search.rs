@@ -78,15 +78,21 @@ pub fn search_file(
 
     let rid = request_id.clone();
     std::thread::spawn(move || {
-        engine::search_rope_lines(&rope_clone, &re, &cancel, SEARCH_BATCH_SIZE, |batch, total, is_final| {
-            let payload = SearchResultPayload {
-                request_id: rid.clone(),
-                matches: batch.to_vec(),
-                is_final,
-                total_matches: total,
-            };
-            let _ = app.emit("search-results", &payload);
-        });
+        engine::search_rope_lines(
+            &rope_clone,
+            &re,
+            &cancel,
+            SEARCH_BATCH_SIZE,
+            |batch, total, is_final| {
+                let payload = SearchResultPayload {
+                    request_id: rid.clone(),
+                    matches: batch.to_vec(),
+                    is_final,
+                    total_matches: total,
+                };
+                let _ = app.emit("search-results", &payload);
+            },
+        );
     });
 
     Ok(SearchStartResponse { request_id })

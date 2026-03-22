@@ -191,11 +191,8 @@ mod tests {
     use super::*;
 
     fn test_cache_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "ue-cache-test-{}-{}",
-            std::process::id(),
-            name
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("ue-cache-test-{}-{}", std::process::id(), name));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -261,15 +258,11 @@ mod tests {
         };
 
         // Put 15 bytes.
-        cache
-            .put("c", "/a.txt", b"aaaaaaaaaaaaaaa", 1, 15)
-            .unwrap();
+        cache.put("c", "/a.txt", b"aaaaaaaaaaaaaaa", 1, 15).unwrap();
         assert_eq!(cache.entries.len(), 1);
 
         // Put another 10 bytes — exceeds 20-byte cap, should evict /a.txt.
-        cache
-            .put("c", "/b.txt", b"bbbbbbbbbb", 1, 10)
-            .unwrap();
+        cache.put("c", "/b.txt", b"bbbbbbbbbb", 1, 10).unwrap();
 
         assert_eq!(cache.entries.len(), 1);
         assert!(cache.entries.contains_key("c:/b.txt"));

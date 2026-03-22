@@ -24,14 +24,10 @@ pub async fn create_window(
 ) -> AppResult<CreateWindowResponse> {
     let window_id = format!("ue-{}", uuid::Uuid::new_v4());
 
-    let window = WebviewWindowBuilder::new(
-        &app,
-        &window_id,
-        WebviewUrl::App("index.html".into()),
-    )
-    .title("Ultimate Editor")
-    .inner_size(1200.0, 800.0)
-    .build()?;
+    let window = WebviewWindowBuilder::new(&app, &window_id, WebviewUrl::App("index.html".into()))
+        .title("Ultimate Editor")
+        .inner_size(1200.0, 800.0)
+        .build()?;
 
     // If a file path was specified, tell the new window to open it.
     if let Some(path) = file_path {

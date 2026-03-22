@@ -60,7 +60,8 @@ impl DocumentBuffer {
 
     /// Convert a char index to a 0-based line number.
     pub fn char_to_line(&self, char_idx: usize) -> usize {
-        self.rope.char_to_line(char_idx.min(self.rope.len_chars().saturating_sub(1)))
+        self.rope
+            .char_to_line(char_idx.min(self.rope.len_chars().saturating_sub(1)))
     }
 
     /// Apply a batch of edit operations (without recording history).

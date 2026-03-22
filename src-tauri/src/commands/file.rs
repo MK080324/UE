@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use serde::Serialize;
 use tauri::State;
 
+use crate::document::swap as swap_util;
 use crate::document::{self, DocumentBuffer, LoadedDocument};
 use crate::error::AppResult;
 use crate::state::{AppState, DocumentState, FileMode};
-use crate::document::swap as swap_util;
 
 /// Files >= 30 MB are opened in large-file mode.
 pub const LARGE_FILE_THRESHOLD: u64 = 30 * 1024 * 1024;

@@ -63,13 +63,11 @@ fn settings_path(app: &AppHandle) -> PathBuf {
 
 fn default_settings() -> serde_json::Value {
     serde_json::json!({
-        "fontFamily": "Menlo, Monaco, 'Courier New', monospace",
-        "fontSize": 14,
-        "theme": "monokai",
-        "tabWidth": 4,
-        "autoSaveIntervalSecs": 30,
-        "wordWrap": false,
-        "lineNumbers": true,
-        "minimap": true
+        "fontFamily": "\"SF Mono\", \"Fira Code\", \"JetBrains Mono\", Menlo, Monaco, monospace",
+        "fontSize": 13,
+        "theme": "catppuccin-mocha",
+        "tabSize": 2,
+        "autoSaveInterval": 30000,
+        "wordWrap": true
     })
 }

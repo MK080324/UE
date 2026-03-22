@@ -167,7 +167,9 @@ impl EditHistory {
     fn trim_memory(&mut self) {
         while self.current_memory_bytes > self.max_memory_bytes && !self.undo_stack.is_empty() {
             let oldest = self.undo_stack.remove(0);
-            self.current_memory_bytes = self.current_memory_bytes.saturating_sub(oldest.memory_size());
+            self.current_memory_bytes = self
+                .current_memory_bytes
+                .saturating_sub(oldest.memory_size());
         }
     }
 }

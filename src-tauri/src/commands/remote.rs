@@ -286,9 +286,9 @@ fn save_connection_info(app: &AppHandle, host: &str, port: u16, username: &str) 
     let mut connections = load_saved_connections_from(&path);
 
     // Avoid duplicates.
-    let exists = connections.iter().any(|c| {
-        c.host == host && c.port == port && c.username == username
-    });
+    let exists = connections
+        .iter()
+        .any(|c| c.host == host && c.port == port && c.username == username);
 
     if !exists {
         connections.push(SavedConnection {

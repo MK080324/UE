@@ -113,8 +113,11 @@ fn map_atomic_type(kind: &str, language: &str) -> Option<&'static str> {
             _ => None,
         },
         "yaml" => match kind {
-            "string_scalar" | "single_quote_scalar" | "double_quote_scalar"
-            | "block_scalar" | "flow_node" => Some("string"),
+            "string_scalar"
+            | "single_quote_scalar"
+            | "double_quote_scalar"
+            | "block_scalar"
+            | "flow_node" => Some("string"),
             "integer_scalar" | "float_scalar" => Some("number"),
             "boolean_scalar" | "null_scalar" => Some("keyword"),
             "comment" => Some("comment"),
@@ -126,8 +129,9 @@ fn map_atomic_type(kind: &str, language: &str) -> Option<&'static str> {
             "atx_heading" | "setext_heading" => Some("heading"),
             "emphasis" => Some("emphasis"),
             "strong_emphasis" => Some("strong"),
-            "code_span" | "fenced_code_block" | "code_fence_content"
-            | "indented_code_block" => Some("string"),
+            "code_span" | "fenced_code_block" | "code_fence_content" | "indented_code_block" => {
+                Some("string")
+            }
             "link_destination" | "link_text" => Some("link"),
             "html_block" | "html_tag" => Some("tag"),
             _ => None,

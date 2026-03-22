@@ -103,9 +103,7 @@ async fn swap_timer_loop(app: tauri::AppHandle) {
             };
             docs.iter()
                 .filter(|(_, doc)| doc.dirty)
-                .map(|(key, doc)| {
-                    (key.clone(), doc.encoding.clone(), doc.buffer.rope().clone())
-                })
+                .map(|(key, doc)| (key.clone(), doc.encoding.clone(), doc.buffer.rope().clone()))
                 .collect()
         };
 
